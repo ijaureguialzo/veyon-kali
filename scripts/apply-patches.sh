@@ -17,6 +17,10 @@
 # Entorno:
 #   PATCH_DIR   directorio con los parches (por defecto: <proyecto>/patches)
 #   WORK_DIR    workspace en el que aplicar (por defecto: directorio actual)
+#   PATCHES     nombres de parche de PATCH_DIR, separados por espacios, que se
+#               aplican en ese orden en lugar de todos los *.patch.  La
+#               compilación de Kali (build-veyon.sh) lo usa para aplicar solo
+#               los parches de código común; si falta alguno, es un error.
 #
 # Código de salida: 0 si todos los parches aplican, 1 si alguno falla o
 # quedan conflictos sin resolver.
@@ -33,10 +37,27 @@ WORK_DIR="${WORK_DIR:-$(pwd)}"
 # match index" y la fusión a tres vías nunca se intenta.
 git -C "$WORK_DIR" update-index --refresh >/dev/null 2>&1 || true
 
+patches=()
+if [ -n "${PATCHES:-}" ]; then
+    read -r -a selected <<< "$PATCHES"
+    for name in ${selected[@]+"${selected[@]}"}; do
+        if [ ! -f "$PATCH_DIR/$name" ]; then
+            echo "     ERROR      no existe el parche $PATCH_DIR/$name" >&2
+            exit 1
+        fi
+        patches+=("$PATCH_DIR/$name")
+    done
+else
+    for patch in "$PATCH_DIR"/*.patch; do
+        [ -e "$patch" ] && patches+=("$patch")
+    done
+fi
+
 total=0
 failed=0
-for patch in "$PATCH_DIR"/*.patch; do
-    [ -e "$patch" ] || continue
+# ${patches[@]+...}: con bash 3.2 (el de macOS) y set -u, expandir un array
+# vacío es un error.
+for patch in ${patches[@]+"${patches[@]}"}; do
     total=$((total + 1))
     name="$(basename "$patch")"
     if git -C "$WORK_DIR" apply --check "$patch" >/dev/null 2>&1; then

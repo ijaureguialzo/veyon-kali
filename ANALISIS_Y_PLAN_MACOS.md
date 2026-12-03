@@ -1786,7 +1786,8 @@ Aula 225, clave `AR225`).**
   * bundle con `0030`, recién instalado con `make macos-install`: `[OK]` en
     ~1 s, rc=0.
 
-**Ojo con los `.deb` de Kali.** `build-veyon.sh` no aplica `patches/`.  Si
-Kali pasa a Qt 6.12, el `veyon-server` de los clientes Kali fallará igual (lee
-como cadena y array el nombre de la clave y la firma), y habrá que aplicar
-este mismo cambio también en esa compilación.
+**Los `.deb` de Kali.** El `veyon-server` de los clientes Kali fallaría igual
+con Qt ≥ 6.12.1 (lee como cadena y array el nombre de la clave y la firma).
+Hoy se compilan con Qt 5, que no se ve afectado, pero `build-veyon.sh` también
+aplica `0030` (lista `KALI_PATCHES`, ver `COMPILE_DEB_KALI_DOCKER.md`) para que
+el paso a Qt 6 no rompa la autenticación.

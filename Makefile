@@ -37,6 +37,9 @@
 #       parche GCC-15 de -Werror (3 falsos positivos: format-overflow /
 #       format-truncation / maybe-uninitialized), conservando -Werror para el
 #       resto de objetivos.
+#     * patches/ se monta en read-only (/patches) y build-veyon.sh aplica en
+#       /work solo los parches de código común (KALI_PATCHES), con el mismo
+#       scripts/apply-patches.sh que la compilación de macOS.
 #     * El .deb final se copia a ./package/.
 #
 # Para macOS:
@@ -84,6 +87,7 @@ arm64: download-src
 	@docker run --rm --platform linux/arm64 \
 		-v $(SRC):/src:ro \
 		-v $(ROOT_DIR)/scripts:/scripts:ro \
+		-v $(ROOT_DIR)/patches:/patches:ro \
 		-v $(OUT):/out \
 		-e KALI_MIRRORS="$(KALI_MIRRORS)" \
 		$(IMAGE) \
@@ -96,6 +100,7 @@ amd64: download-src
 	@docker run --rm --platform linux/amd64 \
 		-v $(SRC):/src:ro \
 		-v $(ROOT_DIR)/scripts:/scripts:ro \
+		-v $(ROOT_DIR)/patches:/patches:ro \
 		-v $(OUT):/out \
 		-e KALI_MIRRORS="$(KALI_MIRRORS)" \
 		$(IMAGE) \

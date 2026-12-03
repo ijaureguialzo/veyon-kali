@@ -104,6 +104,16 @@ informa `Veyon 4.11.4 / Qt 5.15.19 / OpenSSL 3.6.5`.
   El parche se aplica **en `/work` dentro del contenedor**, no en la fuente
   montada (`:ro`), así el árbol del host no se altera.
 
+- **Parches comunes de `patches/`**: la serie de `patches/` es sobre todo
+  la de macOS, pero algunos corrigen código común.  El Makefile monta
+  `patches/` en read-only (`/patches`) y `build-veyon.sh` aplica en `/work`
+  solo los que lista `KALI_PATCHES`, con el mismo `scripts/apply-patches.sh`
+  que la compilación de macOS (variable `PATCHES`).  La compilación se aborta
+  si alguno no aplica o ya no existe.  Hoy es solo `0030` (`VariantStream`
+  con Qt ≥ 6.12.1, ver `ANALISIS_Y_PLAN_MACOS.md` §8.17): este `.deb` usa
+  Qt 5 y no se ve afectado, así que el parche es preventivo para el paso a
+  Qt 6.
+
 - **Dependencias de build a instalar en el contenedor** (no vienen en la
   imagen Kali):
   ```
@@ -138,6 +148,8 @@ informa `Veyon 4.11.4 / Qt 5.15.19 / OpenSSL 3.6.5`.
 
 - `Makefile` — orquestación `docker run`.
 - `build-veyon.sh` — la lógica que corrobora dentro del contenedor
-  (apt → copiar a `/work` → parche → CMake → Ninja → CPack → verificar).
+  (apt → copiar a `/work` → parche `-Werror` → parches comunes → CMake →
+  Ninja → CPack → verificar).
+- `scripts/apply-patches.sh` — aplicación de parches compartida con macOS.
 - `package/veyon_4.11.4.14_arm64.deb`
 - `package/veyon_4.11.4.14_amd64.deb`

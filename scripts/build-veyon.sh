@@ -2,11 +2,13 @@
 # build-veyon.sh — Se ejecuta DENTRO de un contenedor kalilinux/kali-rolling.
 # Uso del Makefile:
 #     docker run --rm --platform linux/<arch> \
-#          -v <repo>:/src:ro -v <host_out>:/out \
-#          kalilinux/kali-rolling /bin/bash /src/build-veyon.sh
+#          -v <checkout>:/src:ro -v <proyecto>/scripts:/scripts:ro \
+#          -v <proyecto>/patches:/patches:ro -v <host_out>:/out \
+#          kalilinux/kali-rolling /bin/bash /scripts/build-veyon.sh
 #
 # La fuente /src está en read-only; una copia editable se crea en /work
-# para aplicar el parche de GCC-15 sin alterar el árbol del host.
+# para aplicar el parche de GCC-15 y los parches comunes de patches/ sin
+# alterar el árbol del host.
 # /src es el checkout ÚNICO de Veyon: el anfitrión lo deja actualizado antes
 # de lanzar el contenedor (make download-src / scripts/veyon-source.sh), así
 # que aquí solo se inicializan los submodules que falten en la copia.
@@ -122,6 +124,20 @@ else
       echo "   parche: $(grep -n 'Wno-error=format-truncation' "$F" || echo 'ok')"
    fi
 fi
+
+# 3b. Parches comunes de patches/ ──────────────────────────────────────────
+# patches/ es sobre todo la serie de macOS; aquí solo se aplican los que
+# corrigen código común a todas las plataformas.  Se usa el mismo
+# scripts/apply-patches.sh que en macOS (aplicado / ya aplicado / fusión a
+# tres vías), y la compilación se aborta si alguno no aplica o falta.
+#   0030  VariantStream: con Qt >= 6.12.1 las cadenas y los arrays de bytes
+#         se leen vacíos y la autenticación por clave falla ("challenge size
+#         mismatch").  Este .deb usa Qt 5, que no se ve afectado: el parche
+#         es preventivo para cuando se pase a Qt 6.  Backport de upstream
+#         2c3bb9e2a; se retira cuando el upstream pinneado lo incluya.
+KALI_PATCHES="0030-core-variantstream-reset-status-qt612.patch"
+echo "── parches comunes ──"
+PATCH_DIR=/patches WORK_DIR=/work PATCHES="$KALI_PATCHES" bash /scripts/apply-patches.sh
 
 # 4. CMake configure ────────────────────────────────────────────────────────
 echo "── CMake configure ──"
