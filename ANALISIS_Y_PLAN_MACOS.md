@@ -1717,3 +1717,76 @@ instalada» no llegara al bundle.
   (limitación de macOS para procesos root sin sesión); la mitigación sensata
   sería que el proceso elevado solo hiciera trabajo no-GUI o que la GUI
   re-lanzara una copia no elevada tras elevarse.
+
+### 8.17 El master no conecta tras pasar a 4.11.6 («challenge size mismatch»)
+
+**Síntoma.** Tras compilar e instalar la 4.11.6, el Veyon Master de macOS no
+conecta con ningún cliente.  Las claves son las de siempre, el puerto 11100
+del cliente responde y antes de la actualización todo funcionaba.  El log
+del master (`$TMPDIR/VeyonMaster.log`) repite cada ~1 s:
+
+```
+VeyonConnection::handleSecTypeVeyon(): ... chose authentication type: QList(RfbVeyonAuth::KeyFile)
+VeyonConnection::handleSecTypeVeyon(): ... challenge size mismatch!
+```
+
+**Descartado.**
+
+* Red y cliente: emulando el protocolo del master con un script (RFB 3.8 →
+  tipo de seguridad 40 → `KeyFile`), el cliente envía un reto **correcto**:
+  un `QVariant(QByteArray)` de 128 bytes, justo `CryptoCore::ChallengeSize`.
+* Configuración: `veyon-cli config list` muestra vacíos
+  `Authentication/Method`, `Network/VeyonServerPort` y
+  `Core/ApplicationVersion`, pero es una **falsa pista**: el plist de sistema
+  guarda `Authentication.Method => 1` y `Network.VeyonServerPort => 11100`.
+  `QSettings` en macOS devuelve los enteros del plist como `qlonglong`, y
+  `ConfigCommands::printableConfigurationValue()` no imprime ese tipo (los
+  valores por defecto, que son `int`, sí salen).
+* Cambios de upstream entre 4.11.4 y 4.11.6 en `VeyonConnection`,
+  `VariantStream` y `CryptoCore`: ninguno funcional en este camino (solo el
+  límite de 64 KiB de los mensajes de autenticación, sin cambio de formato).
+
+**Causa raíz.** `VariantStream::read()` valida el mensaje dentro de una
+transacción de `QDataStream` y la deshace con `rollbackTransaction()` antes de
+leer de verdad.  `rollbackTransaction()` deja siempre el estado en
+`ReadPastEnd`; hasta ahora `QDataStream` seguía leyendo igualmente, pero
+**Qt 6.12.1** (la que trae Homebrew y que se empaqueta en el bundle) ya no lee
+`QString` ni `QByteArray` si el estado no es `Ok`.  Comprobado con un banco de
+pruebas contra el `libveyon-core` compilado y con el reto real del cliente:
+
+| Tipo          | Sin `resetStatus()` | Con `resetStatus()` |
+|---------------|---------------------|---------------------|
+| `int`, `bool`, `qlonglong`, `QUuid`, `QStringList` | OK | OK |
+| `QString`     | **vacío**           | OK                  |
+| `QByteArray`  | **vacío**           | OK                  |
+
+Por eso el master sí entiende la lista de métodos (enteros) y, en cambio, lee
+el reto de 128 bytes como un array vacío.  No es un fallo de la 4.11.6 en sí,
+sino de compilarla contra Qt 6.12; afecta también al `veyon-server` de macOS
+(lee el nombre de la clave y la firma como cadenas y arrays).  Los clientes de
+Kali y Windows no se ven afectados mientras usen un Qt anterior.
+
+**Fix (parche `0030`).** Backport del commit de upstream `2c3bb9e2a`
+(«VariantStream: reset stream status after rolling back transaction», solo en
+`main`; aún no hay release que lo incluya): `m_dataStream.resetStatus()`
+justo después de `rollbackTransaction()`.  Cuando se pase a una versión del
+upstream que ya lo traiga, `apply-patches.sh` lo detecta como ya aplicado y
+el parche se puede retirar, como se hizo con 0007 y 0023.
+
+**Verificación (macOS 27.2, Qt 6.12.1, cliente Windows 172.20.225.111 de
+Aula 225, clave `AR225`).**
+
+* Banco de pruebas con el reto real del cliente contra `libveyon-core`: antes
+  `QByteArray` de 0 bytes, después de 128.
+* `veyon-cli feature start 172.20.225.111 QueryApplicationVersion` (función de
+  solo lectura, sin efecto visible en el cliente; el comando exige llegar a
+  `Connected`, es decir, autenticarse):
+  * bundle sin el parche: `No se pudo establecer una conexión` a los 20 s,
+    rc=255;
+  * bundle con `0030`, recién instalado con `make macos-install`: `[OK]` en
+    ~1 s, rc=0.
+
+**Ojo con los `.deb` de Kali.** `build-veyon.sh` no aplica `patches/`.  Si
+Kali pasa a Qt 6.12, el `veyon-server` de los clientes Kali fallará igual (lee
+como cadena y array el nombre de la clave y la firma), y habrá que aplicar
+este mismo cambio también en esa compilación.
