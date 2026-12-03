@@ -11,6 +11,7 @@
 #    make macos         # build nativo para macOS (arm64/x86_64)
 #    make macos-package # reempaqueta el bundle existente en un DMG
 #    make macos-install # instala el bundle en /Applications
+#    make patch-check  # verifica que los parches aplican sobre el upstream pinneado
 #    make clean         # borra los .deb generados y el workspace de macOS
 #    make help          # lista los objetivos
 #
@@ -42,6 +43,10 @@
 #     * build-veyon-macos.sh trabaja sobre una copia editable en
 #       build/veyon-macos y aplica los parches de patches/, de forma que el
 #       checkout upstream en build/veyon queda intacto.
+#     * La aplicación de los parches (y la fusión a tres vías cuando el
+#       contexto se mueve) la hace scripts/apply-patches.sh; scripts/
+#       check-patches.sh lo usa para verificar antes de compilar
+#       (make patch-check).
 #     * El resultado es un stage ejecutable en build/veyon-macos/build/stage.
 #     * "make clean" borra ese workspace; el checkout upstream no se toca.
 
@@ -64,7 +69,7 @@ SSH_KEY   ?= $(HOME)/.ssh/id_rsa.pub
 INVENTORY ?= inventory/hosts.ini
 
 .PHONY: all arm64 amd64 macos macos-package macos-install clean download-src \
-        setup-ssh apply help
+        patch-check setup-ssh apply help
 
 # Sin argumentos, make muestra la ayuda; para compilar hay que pedir "all".
 .DEFAULT_GOAL := help
@@ -124,6 +129,10 @@ clean:
 download-src:
 	@bash $(ROOT_DIR)/scripts/veyon-source.sh update
 
+## patch-check: verifica que los parches aplican sobre el upstream pinneado
+patch-check: download-src
+	@bash $(ROOT_DIR)/scripts/check-patches.sh
+
 # ── Despliegue ─────────────────────────────────────────────────────────────
 
 ## setup-ssh: copia la clave SSH a los hosts del inventario
@@ -146,6 +155,7 @@ help:
 	@echo "  macos-package   reempaqueta el bundle existente en un DMG"
 	@echo "  macos-install   instala el bundle en /Applications"
 	@echo "  download-src    clona/actualiza el checkout único de Veyon"
+	@echo "  patch-check     verifica que los parches aplican sobre el upstream"
 	@echo "  clean           borra los .deb generados y el workspace de macOS"
 	@echo
 	@echo "Despliegue (ansible)"

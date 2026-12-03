@@ -742,6 +742,15 @@ los parches, que se aplican sobre una copia en `build/veyon-macos`.
 > Con el upstream actualizado, los parches cuyo contenido ya está en upstream
 > se eliminan (fue el caso de 0007 y 0023) y los que solo cambian de
 > contexto se fusionan a tres vías.
+>
+> La aplicación de parches (y la fusión a tres vías) la centraliza
+> `scripts/apply-patches.sh`, usada por `build-veyon-macos.sh` y por
+> `scripts/check-patches.sh` (`make patch-check`).  Este último copia el
+> checkout en un workspace temporal y reporta parche a parche qué aplica,
+> qué se fusiona y qué falla — el control rápido tras un bump de
+> `VEYON_VERSION`.  La fusión a tres vías requiere que el índice del workspace
+> esté sincronizado con la copia (`git update-index --refresh`), algo que
+> hace el script antes de aplicar.
 
 ### 8.3 Uso
 

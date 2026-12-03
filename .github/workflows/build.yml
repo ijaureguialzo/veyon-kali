@@ -134,6 +134,9 @@ jobs:
           restore-keys: |
             veyon-src-macos-
 
+      - name: Verificar los parches
+        run: make patch-check
+
       - name: Compilar el bundle y el DMG
         run: make macos
 

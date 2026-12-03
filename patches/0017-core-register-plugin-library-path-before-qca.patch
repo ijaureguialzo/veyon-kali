@@ -1,8 +1,8 @@
 diff --git a/core/src/VeyonCore.cpp b/core/src/VeyonCore.cpp
-index 60b7028b2..169ddf811 100644
+index 835803f11..47b33648f 100644
 --- a/core/src/VeyonCore.cpp
 +++ b/core/src/VeyonCore.cpp
-@@ -91,6 +91,8 @@ VeyonCore::VeyonCore( QCoreApplication* application, Component component, const
+@@ -70,6 +70,8 @@ VeyonCore::VeyonCore(QCoreApplication* application, Component component, const Q
  
  	initUi();
  
@@ -11,7 +11,7 @@ index 60b7028b2..169ddf811 100644
  	initCryptoCore();
  
  	initAuthenticationCredentials();
-@@ -640,6 +642,22 @@ void VeyonCore::initUi()
+@@ -630,6 +632,22 @@ void VeyonCore::initUi()
  
  
  
@@ -22,10 +22,10 @@ index 60b7028b2..169ddf811 100644
 +	// de QCA.  Como QCA escanea sus providers en cuanto se construye, conviene
 +	// registrar la ruta desde el principio para que sólo se carguen los
 +	// providers que acompañan a la aplicación.
-+	QDir dir( QCoreApplication::applicationDirPath() );
-+	if( dir.cd( VeyonCore::pluginDir() ) )
++	QDir dir(QCoreApplication::applicationDirPath());
++	if (dir.cd(VeyonCore::pluginDir()))
 +	{
-+		QCoreApplication::addLibraryPath( dir.absolutePath() );
++		QCoreApplication::addLibraryPath(dir.absolutePath());
 +	}
 +}
 +
@@ -35,11 +35,11 @@ index 60b7028b2..169ddf811 100644
  {
  	m_cryptoCore = new CryptoCore;
 diff --git a/core/src/VeyonCore.h b/core/src/VeyonCore.h
-index 8f3fc34dc..cdf8bfc15 100644
+index 69450d2f5..bdeaa96f6 100644
 --- a/core/src/VeyonCore.h
 +++ b/core/src/VeyonCore.h
-@@ -210,6 +210,7 @@ private:
- 	void initLogging( const QString& appComponentName );
+@@ -188,6 +188,7 @@ private:
+ 	void initLogging(const QString& appComponentName);
  	void initLocaleAndTranslation();
  	void initUi();
 +	void initLibraryPaths();

@@ -1,7 +1,8 @@
 diff --git a/core/src/Plugin.h b/core/src/Plugin.h
+index 8eac36286..9131a71d6 100644
 --- a/core/src/Plugin.h
 +++ b/core/src/Plugin.h
-@@ -39,6 +39,11 @@
+@@ -17,6 +17,11 @@ public:
  		NoFlags,
  		ProvidesDefaultImplementation = 0x0001,
  		RequiresLicensing = 0x002,
@@ -10,73 +11,54 @@ diff --git a/core/src/Plugin.h b/core/src/Plugin.h
 +		// ProvidesDefaultImplementation and is used to select a native
 +		// backend while keeping the portable one as a fallback.
 +		PreferredDefaultImplementation = 0x0004,
- 	} ;
+ 	};
  
  	Q_DECLARE_FLAGS(Flags, PluginFlags)
-diff --git a/server/src/VncServer.h b/server/src/VncServer.h
---- a/server/src/VncServer.h
-+++ b/server/src/VncServer.h
-@@ -31,6 +31,8 @@
- 
- class VncServerPluginInterface;
- 
-+using VncServerPluginInterfaceList = QList<VncServerPluginInterface *>;
-+
- class VncServer : public QThread
- {
- 	Q_OBJECT
-@@ -51,5 +53,6 @@
- 	void run() override;
- 
- 	VncServerPluginInterface* m_pluginInterface;
-+	VncServerPluginInterfaceList m_fallbackPluginInterfaces;
- 
- } ;
 diff --git a/server/src/VncServer.cpp b/server/src/VncServer.cpp
+index ec97513d8..c7d85d1d3 100644
 --- a/server/src/VncServer.cpp
 +++ b/server/src/VncServer.cpp
-@@ -45,6 +45,7 @@
- 				CryptoCore::generateChallenge().toBase64().left( MAXPWLEN ) );
+@@ -22,6 +22,7 @@ VncServer::VncServer(QObject* parent) :
+ 		CryptoCore::generateChallenge().toBase64().left(MAXPWLEN));
  
  	VncServerPluginInterfaceList defaultVncServerPlugins;
 +	VncServerPluginInterfaceList preferredVncServerPlugins;
  
- 	for( auto pluginObject : std::as_const( VeyonCore::pluginManager().pluginObjects() ) )
+ 	for (auto pluginObject : std::as_const(VeyonCore::pluginManager().pluginObjects()))
  	{
-@@ -67,15 +68,30 @@
+@@ -44,14 +45,29 @@ VncServer::VncServer(QObject* parent) :
  			}
- 			else if( pluginInterface->flags().testFlag( Plugin::ProvidesDefaultImplementation ) )
+ 			else if (pluginInterface->flags().testFlag(Plugin::ProvidesDefaultImplementation))
  			{
--				defaultVncServerPlugins.append( vncServerPluginInterface ); // clazy:exclude=reserve-candidates
-+				if( pluginInterface->flags().testFlag( Plugin::PreferredDefaultImplementation ) )
+-				defaultVncServerPlugins.append(vncServerPluginInterface); // clazy:exclude=reserve-candidates
++				if (pluginInterface->flags().testFlag(Plugin::PreferredDefaultImplementation))
 +				{
-+					preferredVncServerPlugins.append( vncServerPluginInterface ); // clazy:exclude=reserve-candidates
++					preferredVncServerPlugins.append(vncServerPluginInterface); // clazy:exclude=reserve-candidates
 +				}
 +				else
 +				{
-+					defaultVncServerPlugins.append( vncServerPluginInterface ); // clazy:exclude=reserve-candidates
++					defaultVncServerPlugins.append(vncServerPluginInterface); // clazy:exclude=reserve-candidates
 +				}
  			}
  		}
  	}
  
- 	if( m_pluginInterface == nullptr )
+ 	if (m_pluginInterface == nullptr)
  	{
--		if( defaultVncServerPlugins.isEmpty() )
+-		if (defaultVncServerPlugins.isEmpty())
 +		// A preferred implementation is used before the portable ones, but
 +		// it is only selected when it provides a default implementation as
 +		// well.
-+		if( preferredVncServerPlugins.isEmpty() == false )
- 		{
-+			m_pluginInterface = preferredVncServerPlugins.first();
-+			defaultVncServerPlugins.prepend( m_pluginInterface );
-+		}
-+		else if( defaultVncServerPlugins.isEmpty() )
++		if (preferredVncServerPlugins.isEmpty() == false)
 +		{
++			m_pluginInterface = preferredVncServerPlugins.first();
++			defaultVncServerPlugins.prepend(m_pluginInterface);
++		}
++		else if (defaultVncServerPlugins.isEmpty())
+ 		{
  			vCritical() << "no VNC server plugins found!";
  		}
- 		else
-@@ -83,6 +99,13 @@
+@@ -60,6 +76,13 @@ VncServer::VncServer(QObject* parent) :
  			m_pluginInterface = defaultVncServerPlugins.first();
  		}
  	}
@@ -86,22 +68,22 @@ diff --git a/server/src/VncServer.cpp b/server/src/VncServer.cpp
 +	// when a native screen capture backend requires an active display that
 +	// is not available on a headless machine.
 +	m_fallbackPluginInterfaces = defaultVncServerPlugins;
-+	m_fallbackPluginInterfaces.removeAll( m_pluginInterface );
++	m_fallbackPluginInterfaces.removeAll(m_pluginInterface);
  }
  
  
-@@ -157,6 +180,21 @@
- 		if( m_pluginInterface->runServer( serverPort(), password() ) == false )
+@@ -134,6 +157,21 @@ void VncServer::run()
+ 		if (m_pluginInterface->runServer(serverPort(), password()) == false)
  		{
  			vCritical() << "An error occurred while running the VNC server plugin";
 +
 +			// The preferred implementation could not be started, so the
 +			// remaining ones are tried as a fallback.
-+			for( auto fallbackPluginInterface : std::as_const( m_fallbackPluginInterfaces ) )
++			for (auto fallbackPluginInterface : std::as_const(m_fallbackPluginInterfaces))
 +			{
 +				vInfo() << "trying fallback VNC server plugin";
 +
-+				if( fallbackPluginInterface->runServer( serverPort(), password() ) )
++				if (fallbackPluginInterface->runServer(serverPort(), password()))
 +				{
 +					vInfo() << "fallback VNC server plugin is running";
 +					return;
@@ -112,3 +94,23 @@ diff --git a/server/src/VncServer.cpp b/server/src/VncServer.cpp
  		}
  
  		vDebug() << "finished";
+diff --git a/server/src/VncServer.h b/server/src/VncServer.h
+index 1717cf46c..41c038eed 100644
+--- a/server/src/VncServer.h
++++ b/server/src/VncServer.h
+@@ -6,8 +6,7 @@
+ #include <QThread>
+ 
+ #include "CryptoCore.h"
+-
+-class VncServerPluginInterface;
++#include "VncServerPluginInterface.h"
+ 
+ class VncServer : public QThread
+ {
+@@ -29,4 +28,5 @@ private:
+ 	void run() override;
+ 
+ 	VncServerPluginInterface* m_pluginInterface;
++	VncServerPluginInterfaceList m_fallbackPluginInterfaces;
+ };
