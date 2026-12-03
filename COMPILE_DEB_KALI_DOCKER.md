@@ -51,8 +51,9 @@ Makefile:
 | `deb` (amd64) | `ubuntu-24.04` | `veyon_<version>_amd64.deb` |
 | `macos` | `xcode-27` | `Veyon-<version>.dmg` |
 
-Se dispara al hacer push a `main`, al abrir un PR y a mano (*Run
-workflow*).  Cada `.deb` se compila en un runner de su propia
+Solo se dispara al subir una etiqueta de versión `vX.Y.Z` (patrón
+`v[0-9]+.[0-9]+.[0-9]+`, p. ej. `v4.11.6`); los push a ramas, los PR y las
+demás etiquetas no lo lanzan.  Cada `.deb` se compila en un runner de su propia
 arquitectura, así que ninguno va emulado: el repositorio es público y
 el runner ARM nativo está disponible.
 
@@ -65,9 +66,9 @@ El job de macOS instala con Homebrew lo mismo que usa la máquina local:
 por eso los parches 0002 y 0003 los buscan en `/opt/homebrew/opt/`), más
 `qt` y `qca`.  El OpenSSL no se instala porque el runner ya lo trae.
 
-Cada ejecución sube los paquetes como artefactos y, al publicar una
-etiqueta `v*`, se crea además una release de GitHub con los tres
-ficheros.
+Cada ejecución sube los paquetes como artefactos y los publica en la
+release de GitHub de la etiqueta (la crea si no existe; si ya existe,
+sustituye los ficheros).
 
 ## Resultado verificado
 

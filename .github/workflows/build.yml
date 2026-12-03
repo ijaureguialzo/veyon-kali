@@ -7,20 +7,19 @@ name: build
 #
 # Los .deb se compilan en Docker con el mismo Makefile que en local, así que
 # la CI y el puesto de trabajo hacen exactamente lo mismo.
+#
+# Solo se ejecuta al subir una etiqueta de versión vX.Y.Z (p. ej. v4.11.6),
+# y publica los tres paquetes en la release de esa etiqueta.  Los push a
+# ramas, los pull requests y otras etiquetas no la lanzan.
 
 on:
   push:
-    # La rama del repositorio es "master"; se deja "main" por si se renombra.
-    branches: [master, main]
-    tags: ["v*"]
-  pull_request:
-    branches: [master, main]
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Etiqueta v* para publicar la release (opcional)"
-        type: string
-        required: false
+    # Patrón de filtro de GitHub, no una expresión regular: "." es literal y
+    # "+" repite una o más veces el carácter anterior.  Casa con v4.11.6 o
+    # v10.0.12, y no con v4.11, v4.11.6-rc1 ni 4.11.6.  Al definir solo
+    # "tags", los push a ramas no disparan el workflow.
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
 
 permissions:
   contents: read
@@ -170,18 +169,17 @@ jobs:
   release:
     name: release
     needs: [deb, macos]
-    # La release se publica cuando la ejecucion viene de una etiqueta v* o
-    # cuando se pide a mano con la entrada "release_tag".
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+    # Todas las ejecuciones vienen de una etiqueta vX.Y.Z (ver "on"); la
+    # condición solo evita publicar si algún día se añade otro disparador.
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
+      # gh release usa el repositorio del directorio de trabajo.
       - name: Clonar el repositorio
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Descargar los artefactos
         uses: actions/download-artifact@v4
@@ -191,19 +189,9 @@ jobs:
       - name: Publicar la release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.release_tag || github.ref_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          # Si la etiqueta no existe todavia, se crea apuntando al commit de
-          # la ejecucion, para poder publicar la release sin tener que
-          # etiquetar a mano.
-          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            echo "Creando la etiqueta $TAG sobre $GITHUB_SHA"
-            # --no-sign evita que la configuración global de git pida firmar
-            # la etiqueta y abra el editor.
-            git tag --no-sign "$TAG" "$GITHUB_SHA"
-            git push origin "refs/tags/$TAG"
-          fi
           mapfile -t FILES < <(find dist -type f \( -name '*.deb' -o -name '*.dmg' \))
           if [ "${#FILES[@]}" -eq 0 ]; then
             echo "::error::no se ha encontrado ningún paquete que publicar"

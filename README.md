@@ -27,9 +27,16 @@ regeneran los parches generados a máquina).
 
 La misma compilación se ejecuta en GitHub Actions
 (`.github/workflows/build.yml`): cada `.deb` se compila en Docker con el
-mismo Makefile, y el paquete de macOS en un runner macOS.  Los artefactos
-se publican en cada ejecución y, al subir una etiqueta `v*`, se adjuntan
-además a la release de GitHub.
+mismo Makefile, y el paquete de macOS en un runner macOS.  El workflow
+solo se lanza al subir una etiqueta de versión `vX.Y.Z` (p. ej. `v4.11.6`),
+y adjunta los tres paquetes a la release de GitHub de esa etiqueta:
+
+```shell
+git tag v4.11.6
+git push origin v4.11.6
+```
+
+Los push a ramas y los pull requests no lo ejecutan.
 
 Los tres paquetes incluyen las traducciones de Veyon (39 idiomas), de modo
 que la aplicación arranca en el idioma del sistema y el configurador ofrece
